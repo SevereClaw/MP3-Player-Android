@@ -44,6 +44,11 @@ class Prefs(ctx: Context) {
         get() = p.getFloat("sfx", 0.5f)
         set(v) = p.edit().putFloat("sfx", v).apply()
 
+    /** Плавный переход между песнями, секунд (0 — выключен). */
+    var crossfade: Int
+        get() = p.getInt("crossfade", 5)
+        set(v) = p.edit().putInt("crossfade", v).apply()
+
     var lyricsTree: String?
         get() = p.getString("lyrics_tree", null)
         set(v) = p.edit().putString("lyrics_tree", v).apply()

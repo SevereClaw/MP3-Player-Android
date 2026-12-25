@@ -109,6 +109,7 @@ class MainActivity : ComponentActivity() {
     private var themeName by mutableStateOf("")
     private var lyricsOn by mutableStateOf(true)
     private var sfx by mutableFloatStateOf(0.5f)
+    private var crossfade by mutableIntStateOf(5)
     private var tab by mutableIntStateOf(0)
     private var detail by mutableStateOf<Detail?>(null)
     private var testAutoplay = false
@@ -135,6 +136,7 @@ class MainActivity : ComponentActivity() {
         lyricsOn = prefs.lyricsOn
         sfx = prefs.sfxVolume
         sounds.volume = sfx
+        crossfade = prefs.crossfade
         tab = prefs.tab
         hasPerm = ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
         if (intent?.getBooleanExtra("widget_shot", false) == true) lifecycleScope.launch(Dispatchers.IO) {
@@ -200,7 +202,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private val listener = object : Player.Listener {
-        override fun onEvents(player: Player, events: Player.Events) = sync(player)
+        override fun onEvents(player: Player, events: Player.Events) {
+            if (!Crossfade.onlyVolume(events)) sync(player)
+        }
     }
 
     private fun sync(p: Player) {
@@ -916,7 +920,7 @@ class MainActivity : ComponentActivity() {
             containerColor = PANEL,
             title = { Text("Настройки", color = TEXT) },
             text = {
-                Column {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
                     Text("Скин", color = DIM, fontSize = 12.sp)
                     SKINS.forEach { (id, name) ->
                         Text((if (id == skinId) "◆ " else "◇ ") + name, color = TEXT, fontSize = 15.sp,
@@ -936,6 +940,20 @@ class MainActivity : ComponentActivity() {
                                 .clickable { themeName = t.name; prefs.theme = t.name; PlayerWidget.refresh(this@MainActivity) },
                                 contentAlignment = Alignment.Center) {
                                 if (t.name == theme.name) Text("✓", color = Color(t.ink), fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Text("Плавный переход между песнями", color = DIM, fontSize = 12.sp)
+                    Row(Modifier.padding(top = 6.dp)) {
+                        Crossfade.LEVELS.forEach { (name, v) ->
+                            Box(Modifier.padding(end = 6.dp).clip(RoundedCornerShape(10.dp))
+                                .background(if (crossfade == v) Color(theme.lit) else PANEL2)
+                                .clickable {
+                                    crossfade = v
+                                    prefs.crossfade = v
+                                }.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                                Text(name, color = if (crossfade == v) Color(theme.ink) else TEXT, fontSize = 13.sp)
                             }
                         }
                     }

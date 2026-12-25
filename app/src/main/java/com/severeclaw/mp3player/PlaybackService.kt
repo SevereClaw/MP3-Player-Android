@@ -8,9 +8,6 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import androidx.media3.common.Player
-import androidx.media3.common.AudioAttributes
-import androidx.media3.common.C
-import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 
@@ -30,6 +27,26 @@ class PlaybackService : MediaSessionService() {
             if (p.isPlaying && screenOn) PlayerWidget.refresh(this@PlaybackService)   // время и полоска
             ui.postDelayed(this, 10_000)
         }
+    }
+
+    private var crossfade: Crossfade? = null
+    private val listener = object : Player.Listener {
+        override fun onEvents(p: Player, events: Player.Events) {
+            if (Crossfade.onlyVolume(events)) return
+            widgetSoon()
+            if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION) ||
+                (events.contains(Player.EVENT_IS_PLAYING_CHANGED) && !p.isPlaying)) saveQueue(p)
+        }
+    }
+
+    /** Начался плавный переход: следующую песню играет другой плеер — кнопки и уведомление теперь его. */
+    private fun useAnotherPlayer(p: Player) {
+        val s = session ?: return
+        s.player.removeListener(listener)
+        p.addListener(listener)
+        s.player = p
+        saveQueue(p)
+        widgetSoon()
     }
 
     /** Виджет перерисовать (несколько событий подряд — одна перерисовка). */
@@ -55,29 +72,15 @@ class PlaybackService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
-        val player = ExoPlayer.Builder(this)
-            .setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(C.USAGE_MEDIA)
-                    .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
-                    .build(),
-                /* handleAudioFocus = */ true,
-            )
-            .setHandleAudioBecomingNoisy(true)          // выдернул наушники — пауза
-            .setWakeMode(C.WAKE_MODE_LOCAL)
-            .build()
+        val prefs = Prefs(this)
+        val fade = Crossfade(this, seconds = { prefs.crossfade }, onSwap = ::useAnotherPlayer)
+        crossfade = fade
         val open = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        session = MediaSession.Builder(this, player).setSessionActivity(open).build()
-        player.addListener(object : Player.Listener {
-            override fun onEvents(p: Player, events: Player.Events) {
-                widgetSoon()
-                if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION) ||
-                    (events.contains(Player.EVENT_IS_PLAYING_CHANGED) && !p.isPlaying)) saveQueue(p)
-            }
-        })
+        session = MediaSession.Builder(this, fade.active).setSessionActivity(open).build()
+        fade.active.addListener(listener)
         instance = this
         ui.postDelayed(tick, 10_000)
         widgetSoon()
@@ -97,11 +100,10 @@ class PlaybackService : MediaSessionService() {
         instance = null
         ui.removeCallbacksAndMessages(null)
         session?.player?.let { saveQueue(it) }
-        session?.run {
-            player.release()
-            release()
-        }
+        session?.release()
         session = null
+        crossfade?.release()
+        crossfade = null
         super.onDestroy()
         PlayerWidget.refresh(this)            // кнопки виджета — снова через приложение
     }
