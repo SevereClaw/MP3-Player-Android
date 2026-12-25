@@ -44,6 +44,7 @@ jobs:
             sleep 3
             adb exec-out screencap -p > shot3.png
             adb shell dumpsys media_session | grep -A12 "package=com.severeclaw" | grep -E "package=|state=PlaybackState" | head -4
+            bash .github/crossfade-check.sh
             adb logcat -d | grep -E "AndroidRuntime|FATAL" | tail -30 || true
       - name: Print screenshots
         run: |
